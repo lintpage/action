@@ -47,7 +47,10 @@ jobs:
         run: |
           pinned=$(sed -n "/^  version:/,/default:/s/^ *default: '\(.*\)'/\1/p" action.yml)
           installed=$(node -p 'require(process.argv[1] + "/lintpage/package.json").version' "$(npm root -g)")
-          echo "pinned=$pinned installed=$installed"
+          # echo "pinned=$pinned installed=$installed"
+          # Also the runner's Node, which the CLI runs on: the runner image
+          # does not print it, and CLI 0.5.9 requires 22.19+ or 24+.
+          echo "pinned=$pinned installed=$installed node=$(node --version)"
           if [ -z "$pinned" ] || [ "$pinned" != "$installed" ]; then
             echo "::error::action.yml pins lintpage '$pinned' but '$installed' is installed"
             exit 1
