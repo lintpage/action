@@ -15,7 +15,7 @@ Requires Node.js 22.19 or later (Node 23 is not supported) on the runner: the ac
 | `fail-on-warning` | Fail the check on warnings (not just critical issues) | No | `false` |
 | `quiet` | Minimal output: the verdict and notices plus critical annotations (and warnings with `fail-on-warning`) | No | `false` |
 | `vercel-bypass-secret` | Vercel Protection Bypass for Automation secret, passed from a GitHub secret. Sent only to the `*.vercel.app` URLs this action audits. See below | No | |
-| `version` | `lintpage` CLI version to install: an npm version or dist-tag. Pinned so a CLI release cannot change your results unannounced; set `latest` to always use the newest | No | `0.5.9` |
+| `version` | `lintpage` CLI version to install: an npm version or dist-tag. Pinned so a CLI release cannot change your results unannounced; set `latest` to always use the newest | No | `0.5.10` |
 
 The config file is read from the checked-out repository, so run `actions/checkout` before this action. A missing or invalid config file falls back to the default rules without an error.
 
@@ -29,6 +29,13 @@ The config file is read from the checked-out repository, so run `actions/checkou
 ## Upgrading
 
 `@v1` points at the latest v1 release.
+
+### v1.2.8
+
+- The CLI is pinned to `0.5.10`. It fixes false positives in three rules. `broken-internal-links` (below) can change the result in both directions: a critical 404 it reported can go away or become a warning or an info finding, a warning can become critical, and links it did not check before can add a critical finding, so a check that passed can now fail; with `fail-on-warning` a check can also flip either way. `image-dimensions` and `performance` (below) report an info finding less often, which changes the result only if your config raises their severity. Other rules give the same results. The Node.js versions the CLI supports are unchanged. To keep the 0.5.9 results, set `version: '0.5.9'`. The "Upgrading from 0.5.9" section of the [CLI README](https://www.npmjs.com/package/lintpage) has every detail.
+- `broken-internal-links` confirms a link's HEAD error with a GET and reports the GET status, so a link a server answers with an error to HEAD but serves on GET (Payload CMS media files, for one) no longer fails the check, and a link can move between the critical 404 and the warnings for server and client errors. A 429 (rate limited) is now an info finding ("could not be reached"), not a warning. Links are resolved against the URL the page was finally served from: after a redirect from `/blog` to `/blog/` or from the apex to `www.`, links can be found broken that were not checked before, or no longer be reported. After a redirect to another host, which `redirected-off-site` reports as critical, that host's own links are no longer checked. A link whose HEAD answers an error now costs a second request, within the same 10 seconds per link.
+- `image-dimensions` no longer counts images that fill a positioned container: next/image `fill` images (`data-nimg="fill"`) and images with an inline style of `position: absolute` or `fixed` and `width` and `height` of `100%`.
+- `performance` counts only third-party scripts for "Consider reducing external scripts", by registrable domain, so a site's own bundler chunks (Next.js `/_next/static/chunks/*.js`) no longer trigger it. Its `scriptCount` data field is now that third-party count.
 
 ### v1.2.7
 
@@ -206,7 +213,7 @@ Against `localhost`, LintPage skips the checks that only make sense for a public
     urls: 'https://staging.myapp.com'
     config: './seo/lintpage.config.json'
     fail-on-warning: 'true'
-    version: '0.5.9'
+    version: '0.5.10'
 ```
 
 ## How it works
