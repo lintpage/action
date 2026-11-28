@@ -4,6 +4,8 @@ Audit SEO, accessibility, and performance on preview deployments before they rea
 
 This GitHub Action runs [LintPage](https://lintpage.com) audits on your pages and reports issues as GitHub annotations on your pull request's checks.
 
+Requires Node.js 22.19 or later (Node 23 is not supported) on the runner: the action runs the CLI on the runner's Node, or on the one an earlier `actions/setup-node` step installs.
+
 ## Inputs
 
 | Input | Description | Required | Default |
@@ -13,7 +15,7 @@ This GitHub Action runs [LintPage](https://lintpage.com) audits on your pages an
 | `fail-on-warning` | Fail the check on warnings (not just critical issues) | No | `false` |
 | `quiet` | Minimal output: the verdict and notices plus critical annotations (and warnings with `fail-on-warning`) | No | `false` |
 | `vercel-bypass-secret` | Vercel Protection Bypass for Automation secret, passed from a GitHub secret. Sent only to the `*.vercel.app` URLs this action audits. See below | No | |
-| `version` | `lintpage` CLI version to install: an npm version or dist-tag. Pinned so a CLI release cannot change your results unannounced; set `latest` to always use the newest | No | `0.5.8` |
+| `version` | `lintpage` CLI version to install: an npm version or dist-tag. Pinned so a CLI release cannot change your results unannounced; set `latest` to always use the newest | No | `0.5.9` |
 
 The config file is read from the checked-out repository, so run `actions/checkout` before this action. A missing or invalid config file falls back to the default rules without an error.
 
@@ -27,6 +29,14 @@ The config file is read from the checked-out repository, so run `actions/checkou
 ## Upgrading
 
 `@v1` points at the latest v1 release.
+
+### v1.2.7
+
+- The CLI is pinned to `0.5.9`. It changes `lazy-load-lcp` (below), so with `fail-on-warning` a check that passed can now fail and one that failed can now pass; the rule's info finding changes the result only if your config raises its severity. Other rules give the same results, except on an unusual robots.txt (below). To keep the 0.5.8 results, set `version: '0.5.8'`. The "Upgrading from 0.5.8" section of the [CLI README](https://www.npmjs.com/package/lintpage) has every detail.
+- The CLI now states the Node.js versions it supports: 22.19 or later on Node 22, and 24 or later (Node 23 is not supported). 0.5.8 stated none. On another version `npm install -g` only prints a warning, and the CLI then fails as 0.5.8 did: on Node 22.11 or earlier (Node 20 included) it does not start, and on Node 22.12 to 22.14 (or 23.0 to 23.7) a site that answers with a zstd-compressed response, as instagram.com does for its robots.txt, ends that URL's audit (the action still audits the other URLs). In both cases the CLI exits with code 1 and prints no findings, only a stack trace in the log. The action counts code 1 as findings, not as an error: the step fails, the URL counts in `audited`, `exit-code` is `1` rather than `2`, and that URL gets no annotations and no job-summary section. Node 22.18 ran our test sites, but before 22.19 the 4 seconds of `page-too-complex` also count the CPU time of the CLI's other threads, and the HTTP client the CLI bundles declares 22.19 or later.
+- `lazy-load-lcp` now judges one image, the likely LCP image: the first `<img>` that is not a logo in the site header, not in navigation or the footer, not hidden and not declared under 100 pixels wide or high. When more than about 1,000 characters of visible text come before that image, it reports nothing. 0.5.8 looked at the first three images. So the warning can go away (on a lazy header logo or another skipped image, on an image after a screen of text, and on a lazy image after a likely LCP image that has `loading` or `fetchpriority` set), move to a later image, turn into the info finding, or appear where 0.5.8 never reached the lazy image (after three skipped images, or after a skipped image with neither `loading` nor `fetchpriority`, such as a header logo, which got the info finding on 0.5.8 and ended the check). `loading` is read in any letter case. Both findings' messages and fixes changed. The info finding about `fetchpriority="high"` can appear or go away for the same reasons, now also reaches an image with `loading="eager"`, and goes away when the likely LCP image has any `fetchpriority` value or the page already gives an image `fetchpriority="high"`.
+- `sitemap-coverage`, an info finding, says nothing when matching robots.txt against the linked pages missing from the sitemap needs more than a fixed amount of work, about a second of CPU for the costliest files. Only an unusual robots.txt reaches it, such as a 500 KiB file of tens of thousands of very short rules, which 0.5.8 checked in under a second; on hostile files that took 0.5.8 over a minute it said nothing too. Other checks that ran out of time while 0.5.8 spent seconds matching such a file may now finish in time.
+- No change to results: robots.txt matching results are reused within an audit, so a hostile 500 KiB robots.txt costs `robots-txt-check` and the AI crawler checks about 1 second of CPU instead of about 10 (about 2 when the page URL has a query string).
 
 ### v1.2.6
 
@@ -196,7 +206,7 @@ Against `localhost`, LintPage skips the checks that only make sense for a public
     urls: 'https://staging.myapp.com'
     config: './seo/lintpage.config.json'
     fail-on-warning: 'true'
-    version: '0.5.8'
+    version: '0.5.9'
 ```
 
 ## How it works
